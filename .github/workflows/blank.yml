@@ -1,0 +1,44 @@
+
+name: Virtual PC Online
+
+on:
+  workflow_dispatch:
+
+jobs:
+  virtual-pc:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+
+    steps:
+      - name: Update system
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xfce4 xfce4-terminal tigervnc-standalone-server novnc websockify
+
+      - name: Configure desktop
+        run: |
+          mkdir -p ~/.vnc
+          echo "password" | vncpasswd -f > ~/.vnc/passwd
+          chmod 600 ~/.vnc/passwd
+          echo "startxfce4" > ~/.vnc/xstartup
+          chmod +x ~/.vnc/xstartup
+
+      - name: Start desktop
+        run: |
+          vncserver :1 -geometry 1280x720 -depth 24
+          websockify --web=/usr/share/novnc/ 6080 localhost:5901 &
+
+      - name: Install Ngrok
+        run: |
+          curl -sSL https://ngrok-agent.s3.amazonaws.com/ngrok.asc | sudo tee /etc/apt/trusted.gpg.d/ngrok.asc >/dev/null
+          echo "deb https://ngrok-agent.s3.amazonaws.com buster main" | sudo tee /etc/apt/sources.list.d/ngrok.list
+          sudo apt-get update
+          sudo apt-get install -y ngrok
+
+      - name: Start remote access
+        env:
+          NGROK_AUTH_TOKEN: ${{ secrets.NGROK_AUTH_TOKEN }}
+        run: |
+          ngrok config add-authtoken "$NGROK_AUTH_TOKEN"
+          ngrok http 6080
+          
